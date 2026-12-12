@@ -164,7 +164,13 @@ private fun GoatRactagApp(activity: MainActivity) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("goat_ractag_profile", android.content.Context.MODE_PRIVATE) }
     var ratio by remember { mutableStateOf(prefs.getString("ratio", "4:3") ?: "4:3") }
-    var mode by remember { mutableStateOf(prefs.getString("mode", "Stretch") ?: "Stretch") }
+    var mode by remember { mutableStateOf(
+        when (prefs.getString("mode", "Stretch Y") ?: "Stretch Y") {
+            "Stretch" -> "Stretch Y"
+            "Squeeze" -> "Squeeze Y"
+            else -> prefs.getString("mode", "Stretch Y") ?: "Stretch Y"
+        }
+    ) }
     var crosshairEnabled by remember { mutableStateOf(prefs.getBoolean("crosshair_enabled", true)) }
     var crosshairSize by remember { mutableFloatStateOf(prefs.getFloat("crosshair_size", 8f)) }
     var saved by remember { mutableStateOf(false) }
@@ -195,14 +201,14 @@ private fun GoatRactagApp(activity: MainActivity) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         SectionTitle("Режим изображения")
                         Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            listOf("Stretch", "Normal", "Squeeze").forEach {
+                            listOf("Stretch Y", "Normal", "Squeeze Y").forEach {
                                 ChoiceChip(it, mode == it) { mode = it; saved = false }
                             }
                         }
                         Text(
                             when (mode) {
-                                "Stretch" -> "Растягивание по ширине — при поддержке системой."
-                                "Squeeze" -> "Сжатие по ширине — при поддержке системой."
+                                "Stretch Y" -> "Растягивание изображения по вертикали (ось Y). Пока доступно как профиль; системное применение к игре не реализовано."
+                                "Squeeze Y" -> "Сжатие изображения по вертикали (ось Y). Пока доступно как профиль; системное применение к игре не реализовано."
                                 else -> "Сохранение исходных пропорций."
                             }, color = Color.LightGray, fontSize = 12.sp
                         )
@@ -233,35 +239,29 @@ private fun GoatRactagApp(activity: MainActivity) {
                 }
                 Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                        SectionTitle("Системное разрешение · Shizuku")
-                        Text(activity.shizukuStatus, color = Color.LightGray, fontSize = 12.sp)
-                        Button(onClick = { activity.connectShizuku() }, modifier = Modifier.fillMaxWidth()) {
-                            Text("ПОДКЛЮЧИТЬ SHIZUKU")
-                        }
-                        Text("Внимание: профиль меняет логический размер всего экрана Android, а не только Standoff 2. Возможны полосы, обрезка или изменение интерфейса системы.", color = Color(0xFFFFD18A), fontSize = 11.sp)
-                        Button(onClick = { showDisplayConfirm = true }, modifier = Modifier.fillMaxWidth()) {
-                            Text("ПРИМЕНИТЬ 4:3 · 1080 × 1440")
-                        }
-                        OutlinedButton(onClick = { activity.resetDisplay() }, modifier = Modifier.fillMaxWidth()) {
-                            Text("СБРОСИТЬ РАЗРЕШЕНИЕ")
-                        }
-                        Text(activity.displayStatus, color = Color.LightGray, fontSize = 11.sp)
-                        if (showDisplayConfirm) {
-                            AlertDialog(
-                                onDismissRequest = { showDisplayConfirm = false },
-                                title = { Text("Применить 4:3?") },
-                                text = { Text("Изменится логический размер всего экрана Android, а не только Standoff 2. Возможны полосы, обрезка или неудобный интерфейс. Предыдущий пользовательский размер будет сохранён для восстановления.") },
-                                confirmButton = {
-                                    TextButton(onClick = {
-                                        showDisplayConfirm = false
-                                        activity.apply4by3()
-                                    }) { Text("Применить") }
-                                },
-                                dismissButton = {
-                                    TextButton(onClick = { showDisplayConfirm = false }) { Text("Отмена") }
+                        SectionTitle("Масштабирование игры")
+                        Text(
+                            "GOAT-RACTAG больше не меняет глобальное разрешение Android через wm size: этот способ не растягивает кадр Standoff 2 по вертикали и может создавать полосы.",
+                            color = Color(0xFFFFD18A), fontSize = 12.sp
+                        )
+                        Text(
+                            "На Samsung можно проверить системную настройку полноэкранного режима для отдельного приложения. Она может убрать поля, но не гарантирует независимое растягивание только по оси Y.",
+                            color = Color.LightGray, fontSize = 12.sp
+                        )
+                        Button(
+                            onClick = {
+                                try {
+                                    context.startActivity(Intent(Settings.ACTION_DISPLAY_SETTINGS))
+                                } catch (_: Exception) {
+                                    Toast.makeText(context, "Открой Настройки → Дисплей", Toast.LENGTH_LONG).show()
                                 }
-                            )
-                        }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("ОТКРЫТЬ НАСТРОЙКИ ДИСПЛЕЯ") }
+                        Text(
+                            "Дальше проверь: Настройки → Дисплей → Полноэкранные приложения → Standoff 2 → Полный экран (если пункт доступен). Это системный режим, не настоящий Stretch Y.",
+                            color = Color.Gray, fontSize = 11.sp
+                        )
                     }
                 }
                 Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
@@ -300,7 +300,7 @@ private fun GoatRactagApp(activity: MainActivity) {
                 ) {
                     Text(if (saved) "ПРОФИЛЬ СОХРАНЁН" else "СОХРАНИТЬ ПРОФИЛЬ", fontWeight = FontWeight.Bold)
                 }
-                Text("Настройки разрешения пока сохраняются как профиль: системное масштабирование требует отдельного ADB/Shizuku-модуля.", color = Color.Gray, fontSize = 10.sp)
+                Text("Профиль сохраняет выбранный режим. Реальное вертикальное масштабирование сторонней игры пока не поддерживается обычным Android API.", color = Color.Gray, fontSize = 10.sp)
             }
         }
     }
