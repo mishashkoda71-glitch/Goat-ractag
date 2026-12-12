@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PixelFormat
+import android.graphics.RectF
 import android.os.IBinder
 import android.view.Gravity
 import android.view.MotionEvent
@@ -16,7 +17,9 @@ import kotlin.math.roundToInt
 class CrosshairOverlayService : Service() {
     private lateinit var windowManager: WindowManager
     private var crosshairView: CrosshairView? = null
-    private var layoutParams: WindowManager.LayoutParams? = null
+    private var handleView: MoveHandleView? = null
+    private var crosshairParams: WindowManager.LayoutParams? = null
+    private var handleParams: WindowManager.LayoutParams? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -26,68 +29,100 @@ class CrosshairOverlayService : Service() {
         }
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         val prefs = getSharedPreferences("goat_ractag_profile", MODE_PRIVATE)
-        val diameter = (prefs.getFloat("crosshair_size", 8f) * 2f).roundToInt().coerceIn(6, 64)
-        val view = CrosshairView(this, diameter)
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
+        val density = resources.displayMetrics.density
+        val dotSize = (48 * density).roundToInt()
+        val radius = (prefs.getFloat("crosshair_size", 8f) * density).coerceIn(3f, 24f)
+
+        val dot = CrosshairView(this, radius)
+        val dotParams = WindowManager.LayoutParams(
+            dotSize, dotSize,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = prefs.getInt("crosshair_x", resources.displayMetrics.widthPixels / 2).coerceAtLeast(0)
-            y = prefs.getInt("crosshair_y", resources.displayMetrics.heightPixels / 2).coerceAtLeast(0)
+            x = prefs.getInt("crosshair_x", resources.displayMetrics.widthPixels / 2 - dotSize / 2).coerceAtLeast(0)
+            y = prefs.getInt("crosshair_y", resources.displayMetrics.heightPixels / 2 - dotSize / 2).coerceAtLeast(0)
         }
-        view.setInitialPosition(params.x, params.y)
-        view.onMove = { x, y ->
-            params.x = x.coerceAtLeast(0)
-            params.y = y.coerceAtLeast(0)
-            try { windowManager.updateViewLayout(view, params) } catch (_: IllegalArgumentException) { }
-            prefs.edit().putInt("crosshair_x", params.x).putInt("crosshair_y", params.y).apply()
+        windowManager.addView(dot, dotParams)
+        crosshairView = dot
+        crosshairParams = dotParams
+
+        // This small handle is the only touchable overlay; the crosshair itself never blocks game input.
+        val handle = MoveHandleView(this)
+        val handleSize = (52 * density).roundToInt()
+        val handleLp = WindowManager.LayoutParams(
+            handleSize, handleSize,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = (resources.displayMetrics.widthPixels - handleSize - 12 * density).roundToInt().coerceAtLeast(0)
+            y = (resources.displayMetrics.heightPixels - handleSize - 140 * density).roundToInt().coerceAtLeast(0)
         }
-        crosshairView = view
-        layoutParams = params
-        windowManager.addView(view, params)
+        handle.onDrag = { rawX, rawY ->
+            val lp = crosshairParams ?: return@onDrag
+            lp.x = (rawX - dotSize / 2f).roundToInt().coerceAtLeast(0)
+            lp.y = (rawY - dotSize / 2f).roundToInt().coerceAtLeast(0)
+            try { windowManager.updateViewLayout(dot, lp) } catch (_: IllegalArgumentException) { }
+            prefs.edit().putInt("crosshair_x", lp.x).putInt("crosshair_y", lp.y).apply()
+        }
+        windowManager.addView(handle, handleLp)
+        handleView = handle
+        handleParams = handleLp
     }
 
     override fun onDestroy() {
-        crosshairView?.let {
-            try { windowManager.removeView(it) } catch (_: IllegalArgumentException) { }
-        }
+        handleView?.let { try { windowManager.removeView(it) } catch (_: Exception) { } }
+        crosshairView?.let { try { windowManager.removeView(it) } catch (_: Exception) { } }
+        handleView = null
         crosshairView = null
         super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    private class CrosshairView(service: CrosshairOverlayService, diameter: Int) : View(service) {
+    private class CrosshairView(service: CrosshairOverlayService, private val radius: Float) : View(service) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(181, 138, 255)
             style = Paint.Style.FILL
             setShadowLayer(5f, 0f, 0f, Color.BLACK)
         }
-        private val radius = (diameter / 2f).coerceAtLeast(3f)
-        private var downRawX = 0f
-        private var downRawY = 0f
-        private var startX = 0
-        private var startY = 0
-        fun setInitialPosition(x: Int, y: Int) {
-            startX = x
-            startY = y
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            setMeasuredDimension(48, 48)
         }
-        var onMove: ((Int, Int) -> Unit)? = null
-
-        init {
-            val padding = (radius + 12f).roundToInt()
-            val size = padding * 2
-            layoutParams = WindowManager.LayoutParams(size, size)
-            setLayerType(LAYER_TYPE_SOFTWARE, null)
-        }
-
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             canvas.drawCircle(width / 2f, height / 2f, radius, paint)
+        }
+    }
+
+    private class MoveHandleView(service: CrosshairOverlayService) : View(service) {
+        private val backgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(220, 35, 25, 48)
+            style = Paint.Style.FILL
+        }
+        private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(214, 184, 255)
+            strokeWidth = 3f
+            strokeCap = Paint.Cap.ROUND
+        }
+        private var downRawX = 0f
+        private var downRawY = 0f
+        var onDrag: ((Float, Float) -> Unit)? = null
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val bounds = RectF(4f, 4f, width - 4f, height - 4f)
+            canvas.drawRoundRect(bounds, 16f, 16f, backgroundPaint)
+            val cx = width / 2f
+            val cy = height / 2f
+            canvas.drawLine(cx - 9f, cy, cx + 9f, cy, linePaint)
+            canvas.drawLine(cx, cy - 9f, cx, cy + 9f, linePaint)
         }
 
         override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -98,9 +133,10 @@ class CrosshairOverlayService : Service() {
                     return true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    onMove?.invoke(startX + (event.rawX - downRawX).roundToInt(), startY + (event.rawY - downRawY).roundToInt())
+                    onDrag?.invoke(event.rawX, event.rawY)
                     return true
                 }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> return true
             }
             return true
         }
