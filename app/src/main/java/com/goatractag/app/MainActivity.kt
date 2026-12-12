@@ -108,6 +108,14 @@ class MainActivity : ComponentActivity() {
         displayStatus = "Применяем профиль 4:3…"
         worker.execute {
             try {
+                val before = service.getDisplaySize()
+                val match = Regex("Override size: (\\d+)x(\\d+)").find(before)
+                val profilePrefs = getSharedPreferences("goat_ractag_profile", MODE_PRIVATE)
+                profilePrefs.edit()
+                    .putBoolean("had_display_override", match != null)
+                    .putInt("previous_width", match?.groupValues?.get(1)?.toIntOrNull() ?: 0)
+                    .putInt("previous_height", match?.groupValues?.get(2)?.toIntOrNull() ?: 0)
+                    .apply()
                 val result = service.setDisplaySize(1080, 1440)
                 runOnUiThread { displayStatus = result }
             } catch (e: Exception) {
@@ -125,7 +133,12 @@ class MainActivity : ComponentActivity() {
         displayStatus = "Возвращаем исходный размер…"
         worker.execute {
             try {
-                val result = service.resetDisplaySize()
+                val profilePrefs = getSharedPreferences("goat_ractag_profile", MODE_PRIVATE)
+                val hadOverride = profilePrefs.getBoolean("had_display_override", false)
+                val oldWidth = profilePrefs.getInt("previous_width", 0)
+                val oldHeight = profilePrefs.getInt("previous_height", 0)
+                val result = service.restoreDisplaySize(hadOverride, oldWidth, oldHeight)
+                profilePrefs.edit().remove("had_display_override").remove("previous_width").remove("previous_height").apply()
                 runOnUiThread { displayStatus = result }
             } catch (e: Exception) {
                 runOnUiThread { displayStatus = "Ошибка сброса: " + (e.message ?: "неизвестно") }
