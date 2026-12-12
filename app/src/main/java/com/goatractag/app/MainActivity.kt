@@ -272,7 +272,7 @@ private fun GoatRactagApp(activity: MainActivity) {
                                 if (!Settings.canDrawOverlays(context)) {
                                     context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + context.packageName)))
                                 } else {
-                                    context.startService(Intent(context, CrosshairOverlayService::class.java))
+                                    context.startForegroundService(Intent(context, CrosshairOverlayService::class.java))
                                     Toast.makeText(context, "Прицел включён. Перемещай точку с помощью рукоятки.", Toast.LENGTH_SHORT).show()
                                 }
                             },
