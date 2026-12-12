@@ -1,5 +1,9 @@
 name: Android build
 
+concurrency:
+  group: goat-ractag-android-build
+  cancel-in-progress: true
+
 on:
   push:
     branches: [ "main" ]
