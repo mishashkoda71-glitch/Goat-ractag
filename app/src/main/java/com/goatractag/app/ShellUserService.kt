@@ -24,6 +24,14 @@ class ShellUserService : IGoatShellService.Stub() {
 
     override fun resetDisplaySize(): String = runWm("size", "reset")
 
+    override fun restoreDisplaySize(hadOverride: Boolean, width: Int, height: Int): String {
+        return if (hadOverride && width in 480..3000 && height in 480..3000) {
+            runWm("size", "${width}x${height}")
+        } else {
+            runWm("size", "reset")
+        }
+    }
+
     override fun getDisplaySize(): String = runWm("size")
 
     private fun runWm(vararg args: String): String {
