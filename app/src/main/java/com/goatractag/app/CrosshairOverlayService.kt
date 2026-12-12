@@ -33,7 +33,7 @@ class CrosshairOverlayService : Service() {
         val dotSize = (48 * density).roundToInt()
         val radius = (prefs.getFloat("crosshair_size", 8f) * density).coerceIn(3f, 24f)
 
-        val dot = CrosshairView(this, radius)
+        val dot = CrosshairView(this, radius, dotSize)
         val dotParams = WindowManager.LayoutParams(
             dotSize, dotSize,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -86,14 +86,14 @@ class CrosshairOverlayService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    private class CrosshairView(service: CrosshairOverlayService, private val radius: Float) : View(service) {
+    private class CrosshairView(service: CrosshairOverlayService, private val radius: Float, private val dotSize: Int) : View(service) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(181, 138, 255)
             style = Paint.Style.FILL
             setShadowLayer(5f, 0f, 0f, Color.BLACK)
         }
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            setMeasuredDimension(48, 48)
+            setMeasuredDimension(dotSize, dotSize)
         }
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
