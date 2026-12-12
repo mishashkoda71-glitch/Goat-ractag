@@ -168,6 +168,7 @@ private fun GoatRactagApp(activity: MainActivity) {
     var crosshairEnabled by remember { mutableStateOf(prefs.getBoolean("crosshair_enabled", true)) }
     var crosshairSize by remember { mutableFloatStateOf(prefs.getFloat("crosshair_size", 8f)) }
     var saved by remember { mutableStateOf(false) }
+    var showDisplayConfirm by remember { mutableStateOf(false) }
 
     MaterialTheme(colorScheme = darkColorScheme(primary = Purple, background = Background, surface = Panel)) {
         Surface(Modifier.fillMaxSize(), color = Background) {
@@ -238,13 +239,29 @@ private fun GoatRactagApp(activity: MainActivity) {
                             Text("ПОДКЛЮЧИТЬ SHIZUKU")
                         }
                         Text("Внимание: профиль меняет логический размер всего экрана Android, а не только Standoff 2. Возможны полосы, обрезка или изменение интерфейса системы.", color = Color(0xFFFFD18A), fontSize = 11.sp)
-                        Button(onClick = { activity.apply4by3() }, modifier = Modifier.fillMaxWidth()) {
+                        Button(onClick = { showDisplayConfirm = true }, modifier = Modifier.fillMaxWidth()) {
                             Text("ПРИМЕНИТЬ 4:3 · 1080 × 1440")
                         }
                         OutlinedButton(onClick = { activity.resetDisplay() }, modifier = Modifier.fillMaxWidth()) {
                             Text("СБРОСИТЬ РАЗРЕШЕНИЕ")
                         }
                         Text(activity.displayStatus, color = Color.LightGray, fontSize = 11.sp)
+                        if (showDisplayConfirm) {
+                            AlertDialog(
+                                onDismissRequest = { showDisplayConfirm = false },
+                                title = { Text("Применить 4:3?") },
+                                text = { Text("Изменится логический размер всего экрана Android, а не только Standoff 2. Возможны полосы, обрезка или неудобный интерфейс. Предыдущий пользовательский размер будет сохранён для восстановления.") },
+                                confirmButton = {
+                                    TextButton(onClick = {
+                                        showDisplayConfirm = false
+                                        activity.apply4by3()
+                                    }) { Text("Применить") }
+                                },
+                                dismissButton = {
+                                    TextButton(onClick = { showDisplayConfirm = false }) { Text("Отмена") }
+                                }
+                            )
+                        }
                     }
                 }
                 Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
@@ -256,7 +273,7 @@ private fun GoatRactagApp(activity: MainActivity) {
                                     context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + context.packageName)))
                                 } else {
                                     context.startService(Intent(context, CrosshairOverlayService::class.java))
-                                    Toast.makeText(context, "Прицел включён. Перетащи его пальцем.", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, "Прицел включён. Перемещай точку с помощью рукоятки.", Toast.LENGTH_SHORT).show()
                                 }
                             },
                             modifier = Modifier.fillMaxWidth()
