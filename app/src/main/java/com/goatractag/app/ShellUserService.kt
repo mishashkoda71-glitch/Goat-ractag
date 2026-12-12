@@ -15,8 +15,7 @@ class ShellUserService : IGoatShellService.Stub() {
         if (width !in 480..3000 || height !in 480..3000) {
             return "Отклонено: допустимый диапазон 480–3000 px."
         }
-        if (width == height || width.toLong() * 3 < height.toLong() * 2 ||
-            width.toLong() * 2 > height.toLong() * 3) {
+        if (width.toLong() * 4 != height.toLong() * 3) {
             return "Отклонено: для профиля 4:3 требуется соотношение сторон 4:3."
         }
         return runWm("size", "${width}x${height}")
