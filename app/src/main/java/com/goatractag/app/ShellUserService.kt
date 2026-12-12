@@ -6,7 +6,7 @@ import java.io.BufferedReader
 import java.io.InputStreamReader
 
 @Keep
-class ShellUserService : IGoatShellService.Stub() {
+class ShellUserService : IGoatShellService.Stub {
     constructor() : super()
     @Keep
     constructor(context: Context) : super()
