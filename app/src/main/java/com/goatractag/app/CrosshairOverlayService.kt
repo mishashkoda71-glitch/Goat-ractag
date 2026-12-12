@@ -36,9 +36,10 @@ class CrosshairOverlayService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = prefs.getInt("crosshair_x", 0).coerceAtLeast(0)
-            y = prefs.getInt("crosshair_y", 0).coerceAtLeast(0)
+            x = prefs.getInt("crosshair_x", resources.displayMetrics.widthPixels / 2).coerceAtLeast(0)
+            y = prefs.getInt("crosshair_y", resources.displayMetrics.heightPixels / 2).coerceAtLeast(0)
         }
+        view.setInitialPosition(params.x, params.y)
         view.onMove = { x, y ->
             params.x = x.coerceAtLeast(0)
             params.y = y.coerceAtLeast(0)
@@ -71,6 +72,10 @@ class CrosshairOverlayService : Service() {
         private var downRawY = 0f
         private var startX = 0
         private var startY = 0
+        fun setInitialPosition(x: Int, y: Int) {
+            startX = x
+            startY = y
+        }
         var onMove: ((Int, Int) -> Unit)? = null
 
         init {
@@ -90,9 +95,6 @@ class CrosshairOverlayService : Service() {
                 MotionEvent.ACTION_DOWN -> {
                     downRawX = event.rawX
                     downRawY = event.rawY
-                    val p = (layoutParams as? WindowManager.LayoutParams)
-                    startX = p?.x ?: 0
-                    startY = p?.y ?: 0
                     return true
                 }
                 MotionEvent.ACTION_MOVE -> {
