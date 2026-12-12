@@ -5,6 +5,12 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import android.widget.Toast
+import android.content.ComponentName
+import android.content.ServiceConnection
+import android.content.pm.PackageManager
+import android.os.IBinder
+import rikka.shizuku.Shizuku
+import java.util.concurrent.Executors
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
@@ -33,12 +39,115 @@ private val Panel = Color(0xFF1A1424)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { GoatRactagApp() }
+        Shizuku.addRequestPermissionResultListener(permissionListener)
+        setContent { GoatRactagApp(this) }
+        shizukuStatus = if (Shizuku.pingBinder()) "Shizuku обнаружен" else "Shizuku не запущен"
+    }
+
+    var shizukuStatus by mutableStateOf("Проверка Shizuku…")
+    var displayStatus by mutableStateOf("Разрешение экрана не изменено")
+    private var shellService: IGoatShellService? = null
+    private val worker = Executors.newSingleThreadExecutor()
+
+    private val permissionListener = Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
+        if (requestCode == 4102) {
+            if (grantResult == PackageManager.PERMISSION_GRANTED) bindShellService()
+            else shizukuStatus = "Доступ Shizuku отклонён"
+        }
+    }
+
+    private val shellConnection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+            shellService = IGoatShellService.Stub.asInterface(service)
+            shizukuStatus = "Shizuku подключён"
+        }
+        override fun onServiceDisconnected(name: ComponentName?) {
+            shellService = null
+            shizukuStatus = "Соединение Shizuku потеряно"
+        }
+    }
+
+    fun connectShizuku() {
+        try {
+            if (!Shizuku.pingBinder()) {
+                shizukuStatus = "Запусти Shizuku и включи его службу"
+                return
+            }
+            if (Shizuku.isPreV11()) {
+                shizukuStatus = "Нужна актуальная версия Shizuku (v11+)"
+                return
+            }
+            if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
+                bindShellService()
+            } else {
+                Shizuku.requestPermission(4102)
+            }
+        } catch (e: Exception) {
+            shizukuStatus = "Ошибка Shizuku: " + (e.message ?: "неизвестно")
+        }
+    }
+
+    private fun bindShellService() {
+        try {
+            val args = Shizuku.UserServiceArgs(ComponentName(this, ShellUserService::class.java))
+                .daemon(false).processNameSuffix("goat_shell")
+                .tag("goat-ractag-shell").version(1)
+            Shizuku.bindUserService(args, shellConnection)
+            shizukuStatus = "Подключаем системный сервис…"
+        } catch (e: Exception) {
+            shizukuStatus = "Ошибка подключения: " + (e.message ?: "неизвестно")
+        }
+    }
+
+    fun apply4by3() {
+        val service = shellService
+        if (service == null) {
+            displayStatus = "Сначала подключи Shizuku"
+            return
+        }
+        displayStatus = "Применяем профиль 4:3…"
+        worker.execute {
+            try {
+                val result = service.setDisplaySize(1080, 1440)
+                runOnUiThread { displayStatus = result }
+            } catch (e: Exception) {
+                runOnUiThread { displayStatus = "Ошибка: " + (e.message ?: "неизвестно") }
+            }
+        }
+    }
+
+    fun resetDisplay() {
+        val service = shellService
+        if (service == null) {
+            displayStatus = "Сначала подключи Shizuku"
+            return
+        }
+        displayStatus = "Возвращаем исходный размер…"
+        worker.execute {
+            try {
+                val result = service.resetDisplaySize()
+                runOnUiThread { displayStatus = result }
+            } catch (e: Exception) {
+                runOnUiThread { displayStatus = "Ошибка сброса: " + (e.message ?: "неизвестно") }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        Shizuku.removeRequestPermissionResultListener(permissionListener)
+        try {
+            val args = Shizuku.UserServiceArgs(ComponentName(this, ShellUserService::class.java))
+                .daemon(false).processNameSuffix("goat_shell")
+                .tag("goat-ractag-shell").version(1)
+            Shizuku.unbindUserService(args, shellConnection, true)
+        } catch (_: Exception) { }
+        worker.shutdown()
+        super.onDestroy()
     }
 }
 
 @Composable
-private fun GoatRactagApp() {
+private fun GoatRactagApp(activity: MainActivity) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("goat_ractag_profile", android.content.Context.MODE_PRIVATE) }
     var ratio by remember { mutableStateOf(prefs.getString("ratio", "4:3") ?: "4:3") }
@@ -106,6 +215,23 @@ private fun GoatRactagApp() {
                         Text("Размер точки: ${crosshairSize.toInt()}", color = Color.LightGray, fontSize = 12.sp)
                         Slider(value = crosshairSize, onValueChange = { crosshairSize = it; saved = false }, valueRange = 3f..16f)
                         Text("Предпросмотр точки. Для игры используй плавающий прицел ниже.", color = Color.Gray, fontSize = 11.sp)
+                    }
+                }
+                Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        SectionTitle("Системное разрешение · Shizuku")
+                        Text(activity.shizukuStatus, color = Color.LightGray, fontSize = 12.sp)
+                        Button(onClick = { activity.connectShizuku() }, modifier = Modifier.fillMaxWidth()) {
+                            Text("ПОДКЛЮЧИТЬ SHIZUKU")
+                        }
+                        Text("Внимание: профиль меняет логический размер всего экрана Android, а не только Standoff 2. Возможны полосы, обрезка или изменение интерфейса системы.", color = Color(0xFFFFD18A), fontSize = 11.sp)
+                        Button(onClick = { activity.apply4by3() }, modifier = Modifier.fillMaxWidth()) {
+                            Text("ПРИМЕНИТЬ 4:3 · 1080 × 1440")
+                        }
+                        OutlinedButton(onClick = { activity.resetDisplay() }, modifier = Modifier.fillMaxWidth()) {
+                            Text("СБРОСИТЬ РАЗРЕШЕНИЕ")
+                        }
+                        Text(activity.displayStatus, color = Color.LightGray, fontSize = 11.sp)
                     }
                 }
                 Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
