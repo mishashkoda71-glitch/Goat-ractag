@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
 
 private val Purple = Color(0xFFB58AFF)
 private val Background = Color(0xFF0D0A14)
@@ -32,10 +33,12 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun GoatRactagApp() {
-    var ratio by remember { mutableStateOf("4:3") }
-    var mode by remember { mutableStateOf("Stretch") }
-    var crosshairEnabled by remember { mutableStateOf(true) }
-    var crosshairSize by remember { mutableFloatStateOf(8f) }
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("goat_ractag_profile", android.content.Context.MODE_PRIVATE) }
+    var ratio by remember { mutableStateOf(prefs.getString("ratio", "4:3") ?: "4:3") }
+    var mode by remember { mutableStateOf(prefs.getString("mode", "Stretch") ?: "Stretch") }
+    var crosshairEnabled by remember { mutableStateOf(prefs.getBoolean("crosshair_enabled", true)) }
+    var crosshairSize by remember { mutableFloatStateOf(prefs.getFloat("crosshair_size", 8f)) }
     var saved by remember { mutableStateOf(false) }
 
     MaterialTheme(colorScheme = darkColorScheme(primary = Purple, background = Background, surface = Panel)) {
@@ -101,11 +104,19 @@ private fun GoatRactagApp() {
                 }
                 Spacer(Modifier.weight(1f))
                 Button(
-                    onClick = { saved = true },
+                    onClick = {
+                        prefs.edit()
+                            .putString("ratio", ratio)
+                            .putString("mode", mode)
+                            .putBoolean("crosshair_enabled", crosshairEnabled)
+                            .putFloat("crosshair_size", crosshairSize)
+                            .apply()
+                        saved = true
+                    },
                     Modifier.fillMaxWidth().height(52.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Purple, contentColor = Color(0xFF160D20))
                 ) {
-                    Text(if (saved) "ПРОФИЛЬ СОХРАНЁН В СЕССИИ" else "СОХРАНИТЬ ПРОФИЛЬ", fontWeight = FontWeight.Bold)
+                    Text(if (saved) "ПРОФИЛЬ СОХРАНЁН" else "СОХРАНИТЬ ПРОФИЛЬ", fontWeight = FontWeight.Bold)
                 }
                 Text("Сейчас доступны интерфейс и предпросмотр. Системное разрешение ещё не меняется.", color = Color.Gray, fontSize = 10.sp)
             }
