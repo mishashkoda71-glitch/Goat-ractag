@@ -65,11 +65,13 @@ class CrosshairOverlayService : Service() {
             y = (resources.displayMetrics.heightPixels - handleSize - 140 * density).roundToInt().coerceAtLeast(0)
         }
         handle.onDrag = { rawX, rawY ->
-            val lp = crosshairParams ?: return@onDrag
-            lp.x = (rawX - dotSize / 2f).roundToInt().coerceAtLeast(0)
-            lp.y = (rawY - dotSize / 2f).roundToInt().coerceAtLeast(0)
-            try { windowManager.updateViewLayout(dot, lp) } catch (_: IllegalArgumentException) { }
-            prefs.edit().putInt("crosshair_x", lp.x).putInt("crosshair_y", lp.y).apply()
+            val lp = crosshairParams
+            if (lp != null) {
+                lp.x = (rawX - dotSize / 2f).roundToInt().coerceAtLeast(0)
+                lp.y = (rawY - dotSize / 2f).roundToInt().coerceAtLeast(0)
+                try { windowManager.updateViewLayout(dot, lp) } catch (_: IllegalArgumentException) { }
+                prefs.edit().putInt("crosshair_x", lp.x).putInt("crosshair_y", lp.y).apply()
+            }
         }
         windowManager.addView(handle, handleLp)
         handleView = handle
