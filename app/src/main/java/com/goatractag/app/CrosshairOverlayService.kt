@@ -1,5 +1,8 @@
 package com.goatractag.app
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
 import android.graphics.Canvas
@@ -27,6 +30,18 @@ class CrosshairOverlayService : Service() {
             stopSelf()
             return
         }
+        val channelId = "goat_ractag_overlay"
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel(channelId, "GOAT RACTAG overlay", NotificationManager.IMPORTANCE_LOW)
+        )
+        val notification = Notification.Builder(this, channelId)
+            .setContentTitle("GOAT RACTAG")
+            .setContentText("Плавающий прицел активен")
+            .setSmallIcon(android.R.drawable.ic_menu_view)
+            .setOngoing(true)
+            .build()
+        startForeground(4103, notification)
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         val prefs = getSharedPreferences("goat_ractag_profile", MODE_PRIVATE)
         val density = resources.displayMetrics.density
