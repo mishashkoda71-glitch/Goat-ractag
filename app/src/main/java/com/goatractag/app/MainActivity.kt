@@ -1,6 +1,10 @@
 package com.goatractag.app
 
 import android.os.Bundle
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
@@ -99,7 +103,28 @@ private fun GoatRactagApp() {
                         }
                         Text("Размер точки: ${crosshairSize.toInt()}", color = Color.LightGray, fontSize = 12.sp)
                         Slider(value = crosshairSize, onValueChange = { crosshairSize = it; saved = false }, valueRange = 3f..16f)
-                        Text("Пока это предпросмотр. Отображение поверх игры подключим отдельным этапом.", color = Color.Gray, fontSize = 11.sp)
+                        Text("Предпросмотр точки. Для игры используй плавающий прицел ниже.", color = Color.Gray, fontSize = 11.sp)
+                    }
+                }
+                Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        SectionTitle("Плавающий прицел")
+                        Button(
+                            onClick = {
+                                if (!Settings.canDrawOverlays(context)) {
+                                    context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + context.packageName)))
+                                } else {
+                                    context.startService(Intent(context, CrosshairOverlayService::class.java))
+                                    Toast.makeText(context, "Прицел включён. Перетащи его пальцем.", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("ПОКАЗАТЬ ПРИЦЕЛ") }
+                        OutlinedButton(
+                            onClick = { context.stopService(Intent(context, CrosshairOverlayService::class.java)) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("СКРЫТЬ ПРИЦЕЛ") }
+                        Text("Для наложения Android попросит отдельное разрешение «Поверх других приложений».", color = Color.Gray, fontSize = 11.sp)
                     }
                 }
                 Spacer(Modifier.weight(1f))
@@ -118,7 +143,7 @@ private fun GoatRactagApp() {
                 ) {
                     Text(if (saved) "ПРОФИЛЬ СОХРАНЁН" else "СОХРАНИТЬ ПРОФИЛЬ", fontWeight = FontWeight.Bold)
                 }
-                Text("Сейчас доступны интерфейс и предпросмотр. Системное разрешение ещё не меняется.", color = Color.Gray, fontSize = 10.sp)
+                Text("Настройки разрешения пока сохраняются как профиль: системное масштабирование требует отдельного ADB/Shizuku-модуля.", color = Color.Gray, fontSize = 10.sp)
             }
         }
     }
